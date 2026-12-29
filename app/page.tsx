@@ -193,7 +193,7 @@ export default function HomePage() {
       <header className="space-y-2">
         <h1 className="text-3xl font-bold tracking-tight">Syllabus to Calendar</h1>
         <p className="text-sm text-neutral-600">
-          Turn any course syllabus, exam schedule, or assignment sheet into a ready-to-import .ics calendar file in under two minutes—no account needed.
+          Turn any course syllabus, exam schedule, or assignment sheet into a ready-to-import .ics calendar file in under two minutes with no account needed.
         </p>
       </header>
 
@@ -227,7 +227,7 @@ export default function HomePage() {
       )}
 
       <p className="text-xs text-neutral-500">
-        Works best with documents that list specific dates—such as a syllabus with a schedule table, a course calendar, or an exam sheet.
+        Works best with documents that list specific dates: such as a syllabus with a schedule table, a course calendar, or an exam sheet.
       </p>
       <div className="space-y-3">
         <button

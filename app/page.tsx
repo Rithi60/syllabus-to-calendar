@@ -193,17 +193,19 @@ export default function HomePage() {
       <header className="space-y-2">
         <h1 className="text-3xl font-bold tracking-tight">Syllabus to Calendar</h1>
         <p className="text-sm text-neutral-600">
-          Step 1: Upload a PDF syllabus (max 4 MB). Step 2: Extract deadlines with source lines.
+          Turn any course syllabus, exam schedule, or assignment sheet into a ready-to-import .ics calendar file in under two minutes—no account needed.
         </p>
       </header>
 
       <form onSubmit={handleExtractPdf} className="flex flex-wrap items-center gap-4">
-        <input
-          type="file"
-          accept=".pdf,application/pdf"
-          onChange={(e) => handleFileChange(e.target.files?.[0] ?? null)}
-          className="block text-sm file:mr-4 file:rounded-md file:border-0 file:bg-neutral-900 file:px-4 file:py-2 file:text-sm file:font-medium file:text-white hover:file:bg-neutral-800"
-        />
+        <label className="flex cursor-pointer flex-col gap-2 rounded-lg border-2 border-dashed border-neutral-300 px-6 py-5 text-sm text-neutral-700 hover:border-blue-400">
+          <span className="font-medium">Choose a course PDF (max 4 MB)</span>
+          <input
+            type="file"
+            accept=".pdf,application/pdf"
+            onChange={(e) => handleFileChange(e.target.files?.[0] ?? null)}
+          />
+        </label>
         <button
           type="submit"
           disabled={!file || loadingPdf}
@@ -213,6 +215,9 @@ export default function HomePage() {
         </button>
       </form>
 
+      <p className="text-xs text-neutral-500">
+        Works best with documents that list specific dates—such as a syllabus with a schedule table, a course calendar, or an exam sheet.
+      </p>
       <div className="space-y-3">
         <button
           type="button"
@@ -360,9 +365,12 @@ export default function HomePage() {
           />
         </section>
       )}
-      <p className="text-sm text-neutral-600">
-        {"We remove most emails, links and phone numbers, then send the text to Google Gemini's free tier, which may use it to improve Google's products."}
+      <p className="text-xs text-neutral-500">
+        <strong>Privacy:</strong> Detected email addresses, phone numbers, URLs, and meeting credentials are redacted before text is sent to Google Gemini’s free tier. Google may use data submitted through the free tier to improve its products.
       </p>
+      <footer className="border-t border-neutral-200 pt-4 text-xs text-neutral-500">
+        Built by a Purdue student · Free, independent student project (not affiliated with any university) · <a href="https://github.com/Rithi60/syllabus-to-calendar" target="_blank" rel="noreferrer" className="underline">Source on GitHub</a>
+      </footer>
     </main>
   );
 }

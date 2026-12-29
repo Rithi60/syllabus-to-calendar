@@ -1,8 +1,12 @@
 "use client";
 
+import EventTable from "@/components/EventTable";
+import { downloadCalendar } from "@/lib/calendar";
+import type { SyllabusExtraction } from "@/lib/extract";
+
 import { useState, type FormEvent } from "react";
 
-const MAX_BYTES = 5 * 1024 * 1024;
+const MAX_BYTES = 4 * 1024 * 1024;
 
 type ExtractPdfResponse = {
   fileName: string;
@@ -11,18 +15,7 @@ type ExtractPdfResponse = {
   text: string;
 };
 
-type ExtractedEvent = {
-  title: string;
-  type: "exam" | "quiz" | "assignment" | "project" | "other";
-  date: string | null;
-  time: string | null;
-  source_line: string;
-};
-
-type ExtractEventsResponse = {
-  course: string | null;
-  events: ExtractedEvent[];
-};
+type ExtractEventsResponse = SyllabusExtraction;
 
 export default function HomePage() {
   const [file, setFile] = useState<File | null>(null);
@@ -34,11 +27,14 @@ export default function HomePage() {
   const [loadingEvents, setLoadingEvents] = useState(false);
   const [eventsError, setEventsError] = useState<string | null>(null);
   const [eventsResult, setEventsResult] = useState<ExtractEventsResponse | null>(null);
+  const [selectedEvents, setSelectedEvents] = useState<boolean[]>([]);
+  const [exportError, setExportError] = useState<string | null>(null);
 
   function handleFileChange(nextFile: File | null) {
     setPdfError(null);
     setPdfResult(null);
     setEventsResult(null);
+    setSelectedEvents([]);
     setEventsError(null);
 
     if (!nextFile) {
@@ -122,11 +118,38 @@ export default function HomePage() {
         return;
       }
 
-      setEventsResult(data as ExtractEventsResponse);
+      const extracted = data as ExtractEventsResponse;
+      setEventsResult(extracted);
+      setSelectedEvents(
+        extracted.events.map(
+          (event) =>
+            event.type === "exam" ||
+            event.type === "quiz" ||
+            event.type === "project"
+        )
+      );
     } catch {
       setEventsError("Network error while extracting deadlines.");
     } finally {
       setLoadingEvents(false);
+    }
+  }
+
+  function handleExportCalendar() {
+    setExportError(null);
+
+    try {
+      const eventsToExport =
+        eventsResult?.events.filter((_, index) => selectedEvents[index]) ?? [];
+
+      downloadCalendar(
+        eventsToExport,
+        eventsResult?.course ?? null
+      );
+    } catch (error) {
+      setExportError(
+        error instanceof Error ? error.message : "Calendar export failed."
+      );
     }
   }
 
@@ -214,19 +237,33 @@ export default function HomePage() {
           <h2 className="text-xl font-semibold">
             Extracted Events{eventsResult.course ? ` — ${eventsResult.course}` : ""}
           </h2>
-          <ul className="space-y-2">
-            {eventsResult.events.map((ev, idx) => (
-              <li key={`${ev.title}-${idx}`} className="rounded-md border border-neutral-200 p-3 text-sm">
-                <div className="font-medium">
-                  {ev.title} <span className="text-neutral-500">({ev.type})</span>
-                </div>
-                <div className="text-neutral-600">
-                  Date: {ev.date ?? "null"} · Time: {ev.time ?? "null"}
-                </div>
-                <div className="mt-1 text-xs text-neutral-500">Source: {ev.source_line}</div>
-              </li>
-            ))}
-          </ul>
+
+          <button
+            type="button"
+            onClick={handleExportCalendar}
+            disabled={selectedEvents.filter(Boolean).length === 0}
+            className="rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:bg-neutral-300"
+          >
+            Export {selectedEvents.filter(Boolean).length} events (.ics)
+          </button>
+          {exportError && (
+            <div
+              role="alert"
+              className="rounded-md border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-800"
+            >
+              {exportError}
+            </div>
+          )}
+          <EventTable
+            events={eventsResult.events}
+            onChange={(events) =>
+              setEventsResult((previous) =>
+                previous ? { ...previous, events } : previous
+              )
+            }
+            selectedEvents={selectedEvents}
+            onSelectionChange={setSelectedEvents}
+          />
         </section>
       )}
     </main>

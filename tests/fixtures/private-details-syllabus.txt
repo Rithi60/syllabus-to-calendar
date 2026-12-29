@@ -1,0 +1,13 @@
+Purdue University
+BIO 201 — Example Biology Course
+Spring 2027
+Instructor: Example Instructor
+Contact: example.instructor@example.edu
+Office phone: (765) 494-1234
+Online office hours: https://zoom.us/j/12345678901
+Meeting passcode: BIO2027SAFE
+
+Important course dates:
+Lab Report 1 due February 5, 2027
+Midterm Exam: March 1, 2027
+Final project due April 20, 2027

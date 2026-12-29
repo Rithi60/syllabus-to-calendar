@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { extractText, getDocumentProxy } from "unpdf";
 
 
-const MAX_BYTES = 5 * 1024 * 1024; // 5 MB
+const MAX_BYTES = 4 * 1024 * 1024; // 4 MB
 
 export async function POST(req: NextRequest) {
   try {
@@ -34,7 +34,7 @@ export async function POST(req: NextRequest) {
 
     if (file.size > MAX_BYTES) {
       return NextResponse.json(
-        { error: "PDF must be 5 MB or smaller." },
+        { error: "PDF must be 4 MB or smaller." },
         { status: 413 }
       );
     }
@@ -61,8 +61,8 @@ export async function POST(req: NextRequest) {
       characterCount: cleanedText.length,
       text: cleanedText,
     });
-  } catch (err) {
-    console.error("PDF extraction error:", err);
+  } catch {
+    console.error("PDF extraction failed.");
     return NextResponse.json(
       { error: "Could not read that PDF. Make sure it isn't corrupted or password-protected." },
       { status: 500 }

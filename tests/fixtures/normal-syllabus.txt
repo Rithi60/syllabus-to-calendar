@@ -1,0 +1,12 @@
+Purdue University
+CS 18000 — Problem Solving and Object-Oriented Programming
+Spring 2027
+Instructor: Example Instructor
+Course calendar and major assessments
+All assignments are submitted through the course website.
+
+Homework 1 due: January 21, 2027 at 11:59 PM
+Quiz 1: February 5, 2027 during class
+Midterm Exam 1: February 16, 2027, 7:00–8:15 PM
+Project milestone: March 12, 2027
+Final exam window: April 19–23, 2027

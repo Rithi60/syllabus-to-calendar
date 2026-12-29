@@ -27,17 +27,15 @@ export async function POST(req: NextRequest) {
 
   const { text, term } = parsed.data;
 
-  let lastError: unknown;
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
       const data = await extractEvents(text, term);
       return NextResponse.json(data);
-    } catch (err) {
-      lastError = err;
+    } catch {
     }
   }
 
-  console.error("extract-events failed after retry:", lastError);
+  console.error("Event extraction failed after retry.");
   return NextResponse.json(
     { error: "Could not extract deadlines from this syllabus. Please try again." },
     { status: 502 }

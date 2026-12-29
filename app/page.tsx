@@ -32,10 +32,12 @@ export default function HomePage() {
   const [eventsResult, setEventsResult] = useState<ExtractEventsResponse | null>(null);
   const [selectedEvents, setSelectedEvents] = useState<boolean[]>([]);
   const [exportError, setExportError] = useState<string | null>(null);
+  const [isSampleDemo, setIsSampleDemo] = useState(false);
   const processingFile = useRef(false);
 
   async function handleFileChange(nextFile: File | null) {
     if (processingFile.current) return;
+    setIsSampleDemo(false);
 
     setPdfError(null);
     setPdfResult(null);
@@ -102,6 +104,7 @@ export default function HomePage() {
 
   async function handleFindDeadlines(sourceText: string) {
     if (!sourceText.trim()) return;
+    setIsSampleDemo(false);
 
     setLoadingEvents(true);
     setEventsError(null);
@@ -156,6 +159,129 @@ export default function HomePage() {
     } finally {
       setLoadingEvents(false);
     }
+  }
+
+  function handleTrySample() {
+    const sampleEvents: ExtractEventsResponse["events"] = [
+      {
+        title: "Quiz 1",
+        type: "quiz",
+        date: "2027-02-02",
+        date_text: "February 2, 2027",
+        time: "09:00",
+        end_time: null,
+        duration_minutes: null,
+        source_line: "Quiz 1: February 2, 2027 at 9:00 AM.",
+        source_found: true,
+      },
+      {
+        title: "Midterm Exam 1",
+        type: "exam",
+        date: "2027-02-16",
+        date_text: "February 16, 2027",
+        time: "09:00",
+        end_time: "10:15",
+        duration_minutes: 75,
+        source_line: "Midterm Exam 1: February 16, 2027, 9:00–10:15 AM.",
+        source_found: true,
+      },
+      {
+        title: "Project Design Review",
+        type: "project",
+        date: "2027-02-16",
+        date_text: "February 16, 2027",
+        time: "14:00",
+        end_time: "15:00",
+        duration_minutes: 60,
+        source_line: "Project Design Review: February 16, 2027, 2:00–3:00 PM.",
+        source_found: true,
+      },
+      {
+        title: "Research Paper Proposal",
+        type: "assignment",
+        date: "2027-03-05",
+        date_text: "March 5, 2027",
+        time: "23:59",
+        end_time: null,
+        duration_minutes: null,
+        source_line: "Research Paper Proposal due March 5, 2027 by 11:59 PM.",
+        source_found: true,
+      },
+      {
+        title: "Midterm Exam 2",
+        type: "exam",
+        date: "2027-03-16",
+        date_text: "March 16, 2027",
+        time: "08:00",
+        end_time: "09:15",
+        duration_minutes: 75,
+        source_line: "Midterm Exam 2: March 16, 2027, 8:00–9:15 AM.",
+        source_found: true,
+      },
+      {
+        title: "Lab Practical",
+        type: "lab",
+        date: "2027-03-30",
+        date_text: "March 30, 2027",
+        time: "13:00",
+        end_time: "14:30",
+        duration_minutes: 90,
+        source_line: "Lab Practical: March 30, 2027, 1:00–2:30 PM.",
+        source_found: true,
+      },
+      {
+        title: "Final Project Report",
+        type: "project",
+        date: "2027-04-09",
+        date_text: "April 9, 2027",
+        time: "23:59",
+        end_time: null,
+        duration_minutes: null,
+        source_line: "Final Project Report due April 9, 2027 by 11:59 PM.",
+        source_found: true,
+      },
+      {
+        title: "Final Exam",
+        type: "exam",
+        date: null,
+        date_text: "April 26–30, 2027 (exact date TBD)",
+        time: null,
+        end_time: null,
+        duration_minutes: null,
+        source_line: "Final exam will take place during April 26–30, 2027. Exact date TBD.",
+        source_found: true,
+      },
+      {
+        title: "Final Project Presentations",
+        type: "presentation",
+        date: "2027-04-28",
+        date_text: "April 28, 2027",
+        time: "13:00",
+        end_time: "15:00",
+        duration_minutes: 120,
+        source_line: "Final Project Presentations: April 28, 2027, 1:00–3:00 PM.",
+        source_found: true,
+      },
+    ];
+
+    setFile(null);
+    setPdfResult(null);
+    setPdfError(null);
+    setEventsError(null);
+    setExportError(null);
+    setTerm("Spring 2027");
+    setNeedsTerm(false);
+    setEventsResult({
+      course: "CS 198 — Foundations of Computing",
+      term: "Spring 2027",
+      events: sampleEvents,
+    });
+    setSelectedEvents(
+      sampleEvents.map(
+        (event) => event.type === "exam" || event.type === "project"
+      )
+    );
+    setIsSampleDemo(true);
   }
 
   function handleExportCalendar() {
@@ -237,6 +363,15 @@ export default function HomePage() {
           className="text-sm font-medium text-blue-700 underline"
         >
           {showPasteInput ? "Hide paste option" : "Paste schedule text instead"}
+        </button>
+
+        <button
+          type="button"
+          onClick={handleTrySample}
+          disabled={loadingPdf || loadingEvents}
+          className="mt-3 ml-3 rounded-md border border-blue-600 px-4 py-2 text-sm font-medium text-blue-700 hover:bg-blue-50 disabled:opacity-50"
+        >
+          Try with sample syllabus
         </button>
 
         {showPasteInput && (
@@ -345,6 +480,20 @@ export default function HomePage() {
         >
           {eventsError}
         </div>
+      )}
+
+      {isSampleDemo && (
+        <p className="rounded-md border border-blue-200 bg-blue-50 px-3 py-2 text-sm text-blue-800">
+          Sample preview: CS 198: Foundations of Computing (Spring 2027). Loaded instantly with demo data. Upload a PDF or paste text to parse your own syllabus!
+          <a
+            href="/sample-syllabus.pdf"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="ml-2 inline-block font-medium underline"
+          >
+            View sample PDF
+          </a>
+        </p>
       )}
 
       {eventsResult && (

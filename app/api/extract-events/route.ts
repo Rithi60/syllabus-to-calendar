@@ -6,7 +6,7 @@ const MAX_TEXT_CHARS = 120_000;
 
 const RequestSchema = z.object({
   text: z.string().trim().min(1, "Syllabus text is required.").max(MAX_TEXT_CHARS, "Syllabus text is too long."),
-  term: z.string().trim().min(1).max(80).default("Spring 2027"),
+  term: z.string().trim().max(80).nullable().optional(),
 });
 
 export async function POST(req: NextRequest) {
@@ -29,13 +29,12 @@ export async function POST(req: NextRequest) {
 
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
-      const data = await extractEvents(text, term);
+      const data = await extractEvents(text, term?.trim() || null);
       return NextResponse.json(data);
     } catch {
     }
   }
 
-  console.error("Event extraction failed after retry.");
   return NextResponse.json(
     { error: "Could not extract deadlines from this syllabus. Please try again." },
     { status: 502 }

@@ -23,7 +23,8 @@ export default function HomePage() {
   const [pdfError, setPdfError] = useState<string | null>(null);
   const [pdfResult, setPdfResult] = useState<ExtractPdfResponse | null>(null);
 
-  const [term, setTerm] = useState("Spring 2027");
+  const [term, setTerm] = useState("");
+  const [needsTerm, setNeedsTerm] = useState(false);
   const [loadingEvents, setLoadingEvents] = useState(false);
   const [eventsError, setEventsError] = useState<string | null>(null);
   const [eventsResult, setEventsResult] = useState<ExtractEventsResponse | null>(null);
@@ -36,6 +37,8 @@ export default function HomePage() {
     setEventsResult(null);
     setSelectedEvents([]);
     setEventsError(null);
+    setTerm("");
+    setNeedsTerm(false);
 
     if (!nextFile) {
       setFile(null);
@@ -53,7 +56,7 @@ export default function HomePage() {
 
     if (nextFile.size > MAX_BYTES) {
       setFile(null);
-      setPdfError("PDF must be 5 MB or smaller.");
+      setPdfError("PDF must be 4 MB or smaller.");
       return;
     }
 
@@ -107,7 +110,7 @@ export default function HomePage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           text: pdfResult.text,
-          term: term.trim() || "Spring 2027",
+          term: term.trim() || null,
         }),
       });
 
@@ -119,12 +122,30 @@ export default function HomePage() {
       }
 
       const extracted = data as ExtractEventsResponse;
+      const needsAcademicYear =
+        !extracted.term &&
+        extracted.events.some((event) => {
+          const wording = event.date_text ?? "";
+          const hasMonthAndDay =
+            /\b(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:tember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\.?\s+\d{1,2}\b|\b\d{1,2}[/-]\d{1,2}\b/i.test(wording);
+          const hasYear = /\b(?:19|20)\d{2}\b/.test(wording);
+          return !event.date && hasMonthAndDay && !hasYear;
+        });
+
+      if (needsAcademicYear) {
+        setEventsResult(null);
+        setSelectedEvents([]);
+        setNeedsTerm(true);
+        return;
+      }
+
+      setTerm(extracted.term ?? "");
+      setNeedsTerm(false);
       setEventsResult(extracted);
       setSelectedEvents(
         extracted.events.map(
           (event) =>
             event.type === "exam" ||
-            event.type === "quiz" ||
             event.type === "project"
         )
       );
@@ -140,7 +161,9 @@ export default function HomePage() {
 
     try {
       const eventsToExport =
-        eventsResult?.events.filter((_, index) => selectedEvents[index]) ?? [];
+        eventsResult?.events.filter((event, index) =>
+          selectedEvents[index] && Boolean(event.date)
+        ) ?? [];
 
       downloadCalendar(
         eventsToExport,
@@ -153,12 +176,22 @@ export default function HomePage() {
     }
   }
 
+  const datedSelectedCount =
+    eventsResult?.events.filter((event, index) =>
+      selectedEvents[index] && Boolean(event.date)
+    ).length ?? 0;
+
+  const selectedUndatedCount =
+    eventsResult?.events.filter((event, index) =>
+      selectedEvents[index] && !event.date
+    ).length ?? 0;
+
   return (
     <main className="mx-auto max-w-4xl px-6 py-12 space-y-8">
       <header className="space-y-2">
         <h1 className="text-3xl font-bold tracking-tight">Syllabus to Calendar</h1>
         <p className="text-sm text-neutral-600">
-          Step 1: Upload a PDF syllabus (max 5 MB). Step 2: Extract deadlines with source lines.
+          Step 1: Upload a PDF syllabus (max 4 MB). Step 2: Extract deadlines with source lines.
         </p>
       </header>
 
@@ -198,22 +231,22 @@ export default function HomePage() {
 
           <div className="flex flex-wrap items-end gap-3">
             <label className="flex flex-col gap-1 text-sm">
-              <span className="font-medium text-neutral-700">Term</span>
-              <input
-                type="text"
-                value={term}
-                onChange={(e) => setTerm(e.target.value)}
-                placeholder="Spring 2027"
-                className="rounded-md border border-neutral-300 px-3 py-2 text-sm"
-              />
-            </label>
+                <span className="font-medium text-neutral-700">Academic term (detected automatically when possible; you can edit it).</span>
+                <input
+                  type="text"
+                  value={term}
+                  onChange={(e) => setTerm(e.target.value)}
+                  placeholder="e.g. Spring 2027"
+                  className="rounded-md border border-neutral-300 px-3 py-2 text-sm"
+                />
+              </label>
             <button
               type="button"
               onClick={handleFindDeadlines}
-              disabled={loadingEvents}
+              disabled={loadingEvents || (needsTerm && !term.trim())}
               className="rounded-md bg-emerald-600 px-4 py-2 text-sm font-medium text-white disabled:opacity-50"
             >
-              {loadingEvents ? "Finding deadlines..." : "Find deadlines"}
+              {loadingEvents ? "Finding deadlines..." : needsTerm ? "Continue" : "Find deadlines"}
             </button>
           </div>
 
@@ -235,17 +268,22 @@ export default function HomePage() {
       {eventsResult && (
         <section className="space-y-3">
           <h2 className="text-xl font-semibold">
-            Extracted Events{eventsResult.course ? ` — ${eventsResult.course}` : ""}
+            Extracted Events{eventsResult.course ? ` — ${eventsResult.course}` : ""}{eventsResult.term ? ` · ${eventsResult.term}` : ""}
           </h2>
 
           <button
             type="button"
             onClick={handleExportCalendar}
-            disabled={selectedEvents.filter(Boolean).length === 0}
+            disabled={datedSelectedCount === 0}
             className="rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:bg-neutral-300"
           >
-            Export {selectedEvents.filter(Boolean).length} events (.ics)
+            Export {datedSelectedCount} events (.ics)
           </button>
+          {selectedUndatedCount > 0 && (
+            <p className="text-sm text-amber-700">
+              {selectedUndatedCount} selected event(s) have no exact date and will stay in your review list, but will not be exported.
+            </p>
+          )}
           {exportError && (
             <div
               role="alert"

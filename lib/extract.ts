@@ -15,9 +15,10 @@ const Category = z.enum([
 
 export type EventCategory = z.infer<typeof Category>;
 
-// Quizzes and admin deadlines are off unless asked for.
+// Quizzes are eligible for extraction but unchecked by default in the UI.
 export const DEFAULT_CATEGORIES: EventCategory[] = [
   "exam",
+  "quiz",
   "assignment",
   "project",
   "presentation",
@@ -38,6 +39,7 @@ const Event = z.object({
 
 export const Syllabus = z.object({
   course: z.string().nullable().describe("Course code if shown, e.g. 'BIO 201', otherwise the course name"),
+  term: z.string().nullable().describe("Academic term and year, such as Spring 2027, only when clearly supported by the document or supplied as an override"),
   events: z.array(Event),
 });
 
@@ -45,6 +47,7 @@ type Extraction = z.infer<typeof Syllabus>;
 
 export type SyllabusExtraction = {
   course: string | null;
+  term: string | null;
   events: (Extraction["events"][number] & { source_found: boolean })[];
 };
 
@@ -53,17 +56,50 @@ const SYSTEM_PROMPT = `You extract dated coursework from university course docum
 A missing event makes a student miss a deadline, and an invented date is just as harmful. Report everything the document supports and nothing it does not.
 
 WHAT IS AN EVENT
-Include every exam, quiz, assignment, project, presentation, lab and other graded deadline.
-Use type "admin" for drop dates, incomplete grade requests, grade appeals, opt-outs, accommodation requests and similar procedures.
-Do not create events for ordinary lectures, lecture topics, office hours, holidays or grading percentages.
-A recurring rule with no listed dates ("homework is due every Friday") is ONE event with date null and the rule in date_text. Do not generate the individual dates.
+
+This app extracts important graded ASSESSMENTS, not every dated course activity.
+
+INCLUDE:
+- Exams, midterms, finals, tests and retakes.
+- Quizzes, including individually scheduled or explicitly due graded quizzes.
+- Major graded projects, presentations, papers, essays and reports.
+- Substantial graded lab assessments and lab reports with explicit deadlines.
+- Other clearly significant graded assessments.
+
+EXCLUDE ROUTINE COURSEWORK:
+- Routine homework, including MyLab Math and MLM assignments.
+- Individual online homework exercises and weekly problem sets.
+- Textbook problems, practice problems and optional review.
+- Routine reading, preparation, participation and attendance tasks.
+- Recurring weekly homework rules.
+- Ordinary lectures, lecture topics, office hours, holidays and grading percentages.
+
+IMPORTANT DISTINCTION:
+A dated row or homework column does not automatically make an item an assessment. Do not extract routine homework just because it has a due date. Explicitly exclude MyLab, MLM and routine homework entries.
+
+A major graded paper, project or presentation remains an assessment even if called an assignment. Use the appropriate type: "assignment", "project" or "presentation".
+
+Do not create events for administrative procedures such as drop dates, incomplete grade requests or grade appeals.
 
 ONE EVENT EACH
 Every numbered or separately dated item is its own event, even when several share a sentence or row. An exam and its retake are two events.
 If the same item appears in several places, return it once, combining the details. Prefer the most specific date and time. If two places give different dates, set date to null and put both in date_text.
 
+QUIZ DATES
+For online quizzes that can be completed flexibly during a week, do not use a class meeting date or schedule-row date as the quiz deadline unless the document explicitly says the quiz is due that day. If the syllabus says a quiz is available during a week or window, set date to null and preserve that wording in date_text. If it gives an explicit due date, use that exact date. Do not infer a due date from a recurring class day, weekday, or table row. If there is no explicit date or availability window, keep date and date_text null.
+
+**Quiz date extraction rules:**
+- A quiz appearing on a particular class-day row does NOT automatically mean it is due on that date.
+- Only assign a quiz date when the syllabus explicitly states a due date, deadline, or unambiguous date-specific submission requirement.
+- If the syllabus identifies a quiz as occurring on a Thursday (or another class day) but does not explicitly say it is due that day, leave its date blank.
+- Preserve the original quiz schedule information in the source text.
+- Never infer a deadline from the weekday, lesson schedule, surrounding rows, or quiz frequency.
+- Do not invent dates to make an event exportable.
+
 DATES
-The term is given with the document. Use it to fill in a missing year.
+ACADEMIC TERM
+
+If a term override is supplied, use that term and year. Otherwise, identify the academic term and year only when the document clearly states or supports them. Look for explicit references such as "Fall 2026" or "Spring 2027". Do not guess based on the current date, event dates, or course number. If the term cannot be determined confidently, return term null. When the term is unknown, do not invent a year for dates that omit one; keep date null and preserve the original wording in date_text. When the term is known, use it to fill in a missing year only when the month and day are unambiguous.
 Set date only when one exact calendar day is stated.
 For a range, week, list of possible days or TBD, set date to null. Never pick the first day.
 Always fill date_text with the document's wording about when, if it has any.
@@ -111,7 +147,7 @@ function addMinutes(time: string, minutes: number): string | null {
 
 export async function extractEvents(
   text: string,
-  term: string,
+  term: string | null,
   include: EventCategory[] = DEFAULT_CATEGORIES,
 ): Promise<SyllabusExtraction> {
   const apiKey = process.env.GEMINI_API_KEY;
@@ -122,13 +158,13 @@ export async function extractEvents(
   const safeText = sanitizeAndFilterSyllabus(text);
 
   if (!safeText) {
-    return { course: null, events: [] };
+    return { course: null, term, events: [] };
   }
 
   const ai = new GoogleGenAI({ apiKey });
   const response = await ai.models.generateContent({
     model: "gemini-3.5-flash-lite",
-    contents: `Term: ${term}\n\n<document>\n${safeText}\n</document>`,
+    contents: `Term override: ${term ?? "None. Detect the academic term from the document only if clearly stated."}\n\n<document>\n${safeText}\n</document>`,
     config: {
       systemInstruction: SYSTEM_PROMPT,
       responseMimeType: "application/json",
@@ -142,10 +178,26 @@ export async function extractEvents(
 
   const events = result.events
     .filter((event) => {
-      // A quiz mislabeled as something else still counts as a quiz.
-      const type = /\bquiz(zes)?\b/i.test(event.title) ? "quiz" : event.type;
-      return include.includes(type);
+      const title = event.title;
+      const sourceLine = event.source_line;
+
+      // Exclude routine homework even if Gemini mistakenly extracts it.
+      const isRoutineHomework =
+        /\b(mylab|mlm)\b/i.test(title + " " + sourceLine) ||
+        /\b(homework|problem set|practice problem)\b/i.test(title) ||
+        (
+          sourceLine.toLowerCase().includes("hw due") ||
+          sourceLine.toLowerCase().includes("homework due") ||
+          sourceLine.toLowerCase().includes("homework assignment")
+        );
+
+      return !isRoutineHomework;
     })
+    .map((event) => ({
+      ...event,
+      type: /\bquiz(zes)?\b/i.test(event.title) ? "quiz" as const : event.type,
+    }))
+    .filter((event) => include.includes(event.type))
     .filter((event) => {
       const key = [squash(event.title), event.date, event.time, event.date_text].join("|");
       if (seen.has(key)) return false;
@@ -162,5 +214,5 @@ export async function extractEvents(
       source_found: haystack.includes(squash(event.source_line)),
     }));
 
-  return { course: result.course, events };
+  return { course: result.course, term: term ?? result.term, events };
 }

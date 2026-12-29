@@ -19,6 +19,8 @@ type ExtractEventsResponse = SyllabusExtraction;
 
 export default function HomePage() {
   const [file, setFile] = useState<File | null>(null);
+  const [showPasteInput, setShowPasteInput] = useState(false);
+  const [pastedText, setPastedText] = useState("");
   const [loadingPdf, setLoadingPdf] = useState(false);
   const [pdfError, setPdfError] = useState<string | null>(null);
   const [pdfResult, setPdfResult] = useState<ExtractPdfResponse | null>(null);
@@ -98,8 +100,8 @@ export default function HomePage() {
     }
   }
 
-  async function handleFindDeadlines() {
-    if (!pdfResult?.text) return;
+  async function handleFindDeadlines(sourceText: string) {
+    if (!sourceText.trim()) return;
 
     setLoadingEvents(true);
     setEventsError(null);
@@ -109,7 +111,7 @@ export default function HomePage() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          text: pdfResult.text,
+          text: sourceText,
           term: term.trim() || null,
         }),
       });
@@ -211,6 +213,60 @@ export default function HomePage() {
         </button>
       </form>
 
+      <div className="space-y-3">
+        <button
+          type="button"
+          onClick={() => setShowPasteInput((current) => !current)}
+          aria-expanded={showPasteInput}
+          className="text-sm font-medium text-blue-700 underline"
+        >
+          {showPasteInput ? "Hide paste option" : "Paste schedule text instead"}
+        </button>
+
+        {showPasteInput && (
+          <section className="space-y-3 rounded-lg border border-neutral-200 p-4">
+            <label className="block space-y-2 text-sm">
+              <span className="font-medium text-neutral-900">
+                Paste your course schedule or syllabus text
+              </span>
+              <textarea
+                value={pastedText}
+                onChange={(e) => setPastedText(e.target.value)}
+                maxLength={120000}
+                placeholder="Copy and paste schedule text from your course webpage..."
+                rows={9}
+                className="w-full rounded-md border border-neutral-300 px-3 py-2 text-sm"
+              />
+              <span className="text-xs text-neutral-500">
+                {pastedText.length.toLocaleString()} / 120,000 characters
+              </span>
+            </label>
+
+            <label className="flex max-w-sm flex-col gap-1 text-sm">
+              <span className="font-medium text-neutral-700">
+                Academic term (optional)
+              </span>
+              <input
+                type="text"
+                value={term}
+                onChange={(e) => setTerm(e.target.value)}
+                placeholder="e.g. Spring 2027"
+                className="rounded-md border border-neutral-300 px-3 py-2 text-sm"
+              />
+            </label>
+
+            <button
+              type="button"
+              onClick={() => handleFindDeadlines(pastedText)}
+              disabled={loadingEvents || !pastedText.trim() || (needsTerm && !term.trim())}
+              className="rounded-md bg-emerald-600 px-4 py-2 text-sm font-medium text-white disabled:opacity-50"
+            >
+              {loadingEvents ? "Finding deadlines..." : needsTerm ? "Continue" : "Find deadlines"}
+            </button>
+          </section>
+        )}
+      </div>
+
       {pdfError && (
         <div
           role="alert"
@@ -242,7 +298,7 @@ export default function HomePage() {
               </label>
             <button
               type="button"
-              onClick={handleFindDeadlines}
+              onClick={() => handleFindDeadlines(pdfResult.text)}
               disabled={loadingEvents || (needsTerm && !term.trim())}
               className="rounded-md bg-emerald-600 px-4 py-2 text-sm font-medium text-white disabled:opacity-50"
             >

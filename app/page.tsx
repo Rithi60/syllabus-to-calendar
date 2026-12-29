@@ -4,7 +4,7 @@ import EventTable from "@/components/EventTable";
 import { downloadCalendar } from "@/lib/calendar";
 import type { SyllabusExtraction } from "@/lib/extract";
 
-import { useState, type FormEvent } from "react";
+import { useState, useRef } from "react";
 
 const MAX_BYTES = 4 * 1024 * 1024;
 
@@ -32,8 +32,11 @@ export default function HomePage() {
   const [eventsResult, setEventsResult] = useState<ExtractEventsResponse | null>(null);
   const [selectedEvents, setSelectedEvents] = useState<boolean[]>([]);
   const [exportError, setExportError] = useState<string | null>(null);
+  const processingFile = useRef(false);
 
-  function handleFileChange(nextFile: File | null) {
+  async function handleFileChange(nextFile: File | null) {
+    if (processingFile.current) return;
+
     setPdfError(null);
     setPdfResult(null);
     setEventsResult(null);
@@ -50,6 +53,7 @@ export default function HomePage() {
     const isPdf =
       nextFile.type === "application/pdf" ||
       nextFile.name.toLowerCase().endsWith(".pdf");
+
     if (!isPdf) {
       setFile(null);
       setPdfError("Only PDF files are supported.");
@@ -62,23 +66,13 @@ export default function HomePage() {
       return;
     }
 
+    processingFile.current = true;
     setFile(nextFile);
-  }
-
-  async function handleExtractPdf(e: FormEvent) {
-    e.preventDefault();
-    if (!file) {
-      setPdfError("Choose a PDF first.");
-      return;
-    }
-
     setLoadingPdf(true);
-    setPdfError(null);
-    setEventsResult(null);
 
     try {
       const formData = new FormData();
-      formData.append("file", file);
+      formData.append("file", nextFile);
 
       const res = await fetch("/api/extract-pdf", {
         method: "POST",
@@ -86,17 +80,23 @@ export default function HomePage() {
       });
 
       const data = await res.json();
+
       if (!res.ok) {
-        setPdfResult(null);
         setPdfError(data.error ?? "Failed to extract PDF text.");
         return;
       }
 
-      setPdfResult(data as ExtractPdfResponse);
+      const extracted = data as ExtractPdfResponse;
+      setPdfResult(extracted);
+
+      // Switch from PDF loading to event-extraction loading.
+      setLoadingPdf(false);
+      await handleFindDeadlines(extracted.text);
     } catch {
-      setPdfError("Network error while uploading the PDF.");
+      setPdfError("Network error while uploading the PDF. Please try again.");
     } finally {
       setLoadingPdf(false);
+      processingFile.current = false;
     }
   }
 
@@ -197,23 +197,34 @@ export default function HomePage() {
         </p>
       </header>
 
-      <form onSubmit={handleExtractPdf} className="flex flex-wrap items-center gap-4">
+      <div className="flex flex-wrap items-center gap-4">
         <label className="flex cursor-pointer flex-col gap-2 rounded-lg border-2 border-dashed border-neutral-300 px-6 py-5 text-sm text-neutral-700 hover:border-blue-400">
           <span className="font-medium">Choose a course PDF (max 4 MB)</span>
           <input
             type="file"
             accept=".pdf,application/pdf"
-            onChange={(e) => handleFileChange(e.target.files?.[0] ?? null)}
+            disabled={loadingPdf || loadingEvents}
+            onChange={(e) => {
+              const selectedFile = e.target.files?.[0] ?? null;
+              e.currentTarget.value = "";
+              void handleFileChange(selectedFile);
+            }}
           />
         </label>
-        <button
-          type="submit"
-          disabled={!file || loadingPdf}
-          className="rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white disabled:opacity-50"
+      </div>
+
+      {(loadingPdf || loadingEvents) && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="flex items-center gap-3 rounded-lg border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-blue-900"
         >
-          {loadingPdf ? "Extracting..." : "Extract Text"}
-        </button>
-      </form>
+          <span className="h-5 w-5 animate-spin rounded-full border-2 border-blue-300 border-t-blue-700" />
+          <span className="font-medium">
+            {loadingPdf ? "Reading PDF..." : "Finding assessments with Gemini..."}
+          </span>
+        </div>
+      )}
 
       <p className="text-xs text-neutral-500">
         Works best with documents that list specific dates—such as a syllabus with a schedule table, a course calendar, or an exam sheet.
@@ -277,7 +288,17 @@ export default function HomePage() {
           role="alert"
           className="rounded-md border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-800"
         >
-          {pdfError}
+          <p>{pdfError}</p>
+          {file && (
+            <button
+              type="button"
+              onClick={() => void handleFileChange(file)}
+              disabled={loadingPdf || loadingEvents}
+              className="mt-2 font-medium underline disabled:opacity-50"
+            >
+              Retry PDF extraction
+            </button>
+          )}
         </div>
       )}
 

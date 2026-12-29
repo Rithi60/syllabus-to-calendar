@@ -23,7 +23,8 @@ const types = [
 ] as const;
 
 const categories = [
-  { label: "Exams & major assessments", types: ["exam", "quiz"] },
+  { label: "Exams", types: ["exam"] },
+  { label: "Quizzes", types: ["quiz"] },
   { label: "Projects & presentations", types: ["project", "presentation"] },
   { label: "Homework & assignments", types: ["assignment"] },
   { label: "Labs & other important dates", types: ["lab", "admin", "other"] },

@@ -79,13 +79,11 @@ export function downloadCalendar(
     throw new Error("There are no events to export.");
   }
 
-  const missingDates = events.filter((event) => !event.date);
-
-  if (missingDates.length > 0) {
-    throw new Error("Add dates to all events before exporting your calendar.");
+  const datedEvents = events.filter((event) => Boolean(event.date));
+  if (datedEvents.length === 0) {
+    throw new Error("There are no dated events to export. Add a date to an event first.");
   }
-
-  const calendarEvents: EventAttributes[] = events.map((event) => {
+  const calendarEvents: EventAttributes[] = datedEvents.map((event) => {
     const date = event.date!;
     const title = course
       ? `${course} — ${event.title}`

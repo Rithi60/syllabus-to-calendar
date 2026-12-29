@@ -266,6 +266,9 @@ export default function HomePage() {
           />
         </section>
       )}
+      <p className="text-sm text-neutral-600">
+        {"We remove most emails, links and phone numbers, then send the text to Google Gemini's free tier, which may use it to improve Google's products."}
+      </p>
     </main>
   );
 }
